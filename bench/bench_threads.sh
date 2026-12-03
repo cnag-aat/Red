@@ -10,6 +10,7 @@
 #   - runs the current Red on the single FASTA file with each thread count,
 #   - checks every run's .bed and .msk against the Red 2.0 run.
 # Results: outdir/summary.tsv (threads, wall seconds, max RSS in KB).
+# The genome may be gzipped; it is decompressed into outdir first.
 #
 # Note: Red 2.0 ignores -cor values >= the number of cores and then uses
 # cores-1 threads, so give it fewer threads than the node has.
@@ -26,16 +27,24 @@ build() {  # build <commit|HEAD> <dest-binary>
 	local w=$out/build_$1
 	rm -rf "$w"
 	git -C "$repo" worktree add --force --detach "$w" "$1" >/dev/null
-	(cd "$w/src_2.0" && make bin >/dev/null 2>&1; make CXX="$CXX" -j8 >/dev/null)
+	(cd "$w/src_2.0" && make bin >/dev/null 2>&1; make CXX="$CXX" -j8 > "$out/build_$1.log" 2>&1) ||
+		{ echo "build of $1 failed, see $out/build_$1.log" >&2; exit 1; }
 	cp "$w/bin/Red" "$2"
 	git -C "$repo" worktree remove --force "$w"
 }
 build 8fce7b1 "$out/Red.orig"
 build HEAD "$out/Red.new"
 
-# one file per sequence for Red 2.0, as Red2Ensembl.py does
+# Red reads plain FASTA only: decompress a gzipped genome once
 mkdir -p "$out/split" "$out/single"
-ln -sf "$fasta" "$out/single/genome.fa"
+if gzip -t "$fasta" 2>/dev/null; then
+	gzip -dc "$fasta" > "$out/single/genome.fa"
+else
+	ln -sf "$fasta" "$out/single/genome.fa"
+fi
+fasta=$out/single/genome.fa
+
+# one file per sequence for Red 2.0, as Red2Ensembl.py does
 awk -v d="$out/split" '/^>/{if(f)close(f); f=d"/"substr($1,2)".fa"} {print > f}' "$fasta"
 grep '^>' "$fasta" | cut -c2- | awk '{print $1}' > "$out/order.txt"
 
