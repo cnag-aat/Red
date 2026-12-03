@@ -28,6 +28,7 @@ if ! command -v "$CXX" >/dev/null; then
 	exit 1
 fi
 echo "compiler: $(command -v "$CXX") ($("$CXX" --version | head -1))"
+command -v python3 >/dev/null || { echo "python3 is needed to time the runs" >&2; exit 1; }
 
 build() {  # build <commit|HEAD> <dest-binary>
 	local w=$out/build_$1
@@ -55,10 +56,27 @@ fasta=$out/single/genome.fa
 awk -v d="$out/split" '/^>/{if(f)close(f); f=d"/"substr($1,2)".fa"} {print > f}' "$fasta"
 grep '^>' "$fasta" | cut -c2- | awk '{print $1}' > "$out/order.txt"
 
+# measure <time-file> <command...>: wall seconds and peak RSS (KB) of the
+# command. Python instead of GNU time, which compute nodes may not have.
+measure() {
+	python3 - "$@" <<'PY'
+import resource, subprocess, sys, time
+out, cmd = sys.argv[1], sys.argv[2:]
+t0 = time.time()
+rc = subprocess.call(cmd)
+rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+if sys.platform == "darwin":
+    rss //= 1024  # bytes on macOS, KB on Linux
+with open(out, "w") as f:
+    f.write("%.1f\t%d\n" % (time.time() - t0, rss))
+sys.exit(rc)
+PY
+}
+
 run() {  # run <tag> <binary> <threads> <genome>
 	local o=$out/run_$1
 	rm -rf "$o"; mkdir -p "$o/rpt" "$o/msk"
-	/usr/bin/time -f "%e\t%M" -o "$o/time.txt" \
+	measure "$o/time.txt" \
 		"$2" -cor "$3" -gnm "$4" -rpt "$o/rpt" -msk "$o/msk" -frm 2 > "$o/log.txt"
 	printf "%s\t%s\t%s\n" "$1" "$3" "$(cat "$o/time.txt")" | tee -a "$out/summary.tsv"
 }
