@@ -93,10 +93,20 @@ void Scanner::check() {
 }
 
 void Scanner::decode() {
+	// Each segment is decoded on its own. HMM::decode keeps the score list in
+	// a member, so every parallel decode gets its own (small) copy of the HMM.
 	int segmentCount = segmentList->size();
+	vector<vector<ILocation *> > perSegment(segmentCount);
+	# pragma omp taskloop grainsize(1) shared(perSegment)
 	for (int tt = 0; tt < segmentCount; tt++) {
 		vector<int> * segment = segmentList->at(tt);
-		hmm->decode(segment->at(0), segment->at(1), scoreList, *regionList);
+		HMM segmentHmm(*hmm);
+		segmentHmm.decode(segment->at(0), segment->at(1), scoreList,
+				perSegment[tt]);
+	}
+	for (int tt = 0; tt < segmentCount; tt++) {
+		regionList->insert(regionList->end(), perSegment[tt].begin(),
+				perSegment[tt].end());
 	}
 }
 
@@ -370,13 +380,16 @@ void Scanner::printMasked(string outputFile, Chromosome& oChrom,
 	outMask << oChrom.getHeader() << endl;
 	int step = 50;
 	int len = baseCopy.size();
+	// Same 50-column lines as before, built in memory and written at once
+	// (writing one character at a time was a large part of the scan stage).
+	string text;
+	text.reserve(len + len / step + 1);
 	for (int i = 0; i < len; i = i + step) {
 		int e = (i + step - 1 > len - 1) ? len - 1 : i + step - 1;
-		for (int k = i; k <= e; k++) {
-			outMask << baseCopy[k];
-		}
-		outMask << endl;
+		text.append(baseCopy, i, e - i + 1);
+		text.push_back('\n');
 	}
+	outMask.write(text.data(), text.size());
 	outMask.close();
 }
 

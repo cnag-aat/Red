@@ -47,6 +47,8 @@ public:
 	virtual void setSequence(string&);
 	virtual void appendToSequence(string&);
 	virtual void finalize();
+	// Pre-allocate the sequence before appending lines (does not change it).
+	void reserveSequence(long long n) { base.reserve(n); }
 
 
 protected:

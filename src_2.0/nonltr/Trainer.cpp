@@ -6,6 +6,7 @@
  */
 
 #include "Trainer.h"
+#include "SeqIndex.h"
 
 namespace nonltr {
 
@@ -109,29 +110,23 @@ void Trainer::stage2() {
 	double effectiveSize = 0.0;
 	double countLessOrEqual = 0.0;
 
-	# pragma omp parallel for schedule(dynamic) num_threads(Util::CORE_NUM) \
-	reduction(+: effectiveSize, countLessOrEqual)
-	for (int i = 0; i < chromCount; i++) {
-		# pragma omp critical
-		{
-			cout << "Calculating the percentage in: " << fileList->at(i) << " ...";
-			cout << endl;
-		}
-		ChromListMaker * maker = new ChromListMaker(fileList->at(i));
-		const vector<Chromosome *> * chromList = maker->makeChromOneDigitList();
-
-		for (unsigned int h = 0; h < chromList->size(); h++) {
-			ChromosomeOneDigit * chrom =
-					dynamic_cast<ChromosomeOneDigit *>(chromList->at(h));
-			int effSize = chrom->getEffectiveSize();
-
-			effectiveSize += effSize;
+	vector<SeqRecord> records = SeqIndex::build(*fileList);
+	SeqIndex::forEach(records, [&](const SeqRecord & r) {
+		ChromosomeOneDigit * chrom = SeqIndex::loadChromOneDigit(
+				fileList->at(r.fileIndex), r);
+		if (chrom) {
+			// Integer counts held in doubles: exact in any order.
+			double effSize = chrom->getEffectiveSize();
 			Scorer * scorer = new Scorer(chrom, table);
-			countLessOrEqual += scorer->countLessOrEqual(t);
+			double lessOrEqual = scorer->countLessOrEqual(t);
 			delete scorer;
+			delete chrom;
+			# pragma omp atomic update
+			effectiveSize += effSize;
+			# pragma omp atomic update
+			countLessOrEqual += lessOrEqual;
 		}
-		delete maker;
-	}
+	});
 
 	if (effectiveSize == 0) {
 		string msg("The size of the genome cannot be zero.");
@@ -166,123 +161,111 @@ void Trainer::stage3() {
 	// Initialize the HMM
 	hmm = new HMM(hmmBase, stateCount);
 
-	// Start training the models
-	#pragma omp parallel for schedule(dynamic) num_threads(Util::CORE_NUM)
-	for (int i = 0; i < chromCount; i++) {
-		# pragma omp critical
-		{
-			cout << "Training on: " << fileList->at(i) << endl;
-		}
-		// Name of candidates file
-		string path(fileList->at(i));
-		int slashLastIndex = path.find_last_of(Util::fileSeparator);
-		int dotLastIndex = path.find_last_of(".");
-		string nickName = path.substr(slashLastIndex + 1,
-				dotLastIndex - slashLastIndex - 1);
-
-		// May or may not be used
-		string cndFile = candidateDir + Util::fileSeparator + nickName + ".cnd";
-
-		// Work on the other repeats if desired
-		LocationListCollection * otherRegionListCollection;
-		bool isConRepAvailable = false;
-		if (isCON) {
-			string otherFile = otherDir + Util::fileSeparator + nickName
-					+ ".rpt";
+	// Start training the models: one task per sequence. The HMM only
+	// accumulates integer counts, so the training order does not matter.
+	vector<SeqRecord> records = SeqIndex::build(*fileList);
+	vector<unsigned int> seqPerFile = SeqIndex::countPerFile(records,
+			fileList->size());
+	vector<LocationListCollection *> otherCollections(fileList->size(), NULL);
+	if (isCON) {
+		for (int i = 0; i < chromCount; i++) {
+			string otherFile = otherDir + Util::fileSeparator
+					+ SeqIndex::nickName(fileList->at(i)) + ".rpt";
 			ifstream f1(otherFile.c_str());
 			if (!f1) {
-				string message = string("Warning: ");
-				message.append(otherFile);
-				message.append(" does not exist. ");
-				message.append(
-						"Repeats of this sequence will not used for training the HMM.");
-				# pragma omp critical
-				{
-					cout << message << endl;
-				}
+				cout << "Warning: " << otherFile << " does not exist. ";
+				cout << "Repeats of this sequence will not used for training the HMM.";
+				cout << endl;
 			} else {
-				otherRegionListCollection = new LocationListCollection(
-						otherFile);
-				otherRegionListCollection->convertToRedFormat();
-				otherRegionListCollection->trim(k - 1);
-
-				isConRepAvailable = true;
+				otherCollections[i] = new LocationListCollection(otherFile);
+				otherCollections[i]->convertToRedFormat();
+				otherCollections[i]->trim(k - 1);
 			}
 			f1.close();
 		}
+	}
 
-		// Read sequences in the file
-		ChromListMaker * maker = new ChromListMaker(fileList->at(i));
-		const vector<Chromosome *> * chromList = maker->makeChromOneDigitList();
+	SeqIndex::forEach(records, [&](const SeqRecord & r) {
+		const string & file = fileList->at(r.fileIndex);
+		// Candidates of this sequence go to a part of the file's .cnd file
+		string cndFile = candidateDir + Util::fileSeparator
+				+ SeqIndex::nickName(file) + ".cnd";
+		LocationListCollection * otherRegionListCollection =
+				otherCollections[r.fileIndex];
+		bool isConRepAvailable = otherRegionListCollection != NULL;
 
-		for (unsigned int h = 0; h < chromList->size(); h++) {
-			ChromosomeOneDigit * chrom =
-					dynamic_cast<ChromosomeOneDigit *>(chromList->at(h));
-			Scorer * scorer = new Scorer(chrom, table);
-			vector<int> * scoreList = scorer->getScores();
+		ChromosomeOneDigit * chrom = SeqIndex::loadChromOneDigit(file, r);
+		if (!chrom) {
+			return;
+		}
+		Scorer * scorer = new Scorer(chrom, table);
+		vector<int> * scoreList = scorer->getScores();
 
-			// Detect candidates if desired
-			ChromDetectorMaxima * detector;
-			const vector<ILocation*> * trainingRegionList;
-			bool canDeleteDetector = true;
-			if (isCND) {
-				if (canPrintCandidates) {
-					detector = new ChromDetectorMaxima(s, 10, 0, tDetector, p,
-							s, scoreList, chrom);
-					if (h > 0) {
-						bool canAppend = true;
-						detector->printIndex(cndFile, canAppend);
-					} else {
-						# pragma omp critical
-						{
-							cout << "Printing candidates to: " << cndFile << endl;
-						}
-						detector->printIndex(cndFile);
-					}
-				} else {
-					detector = new ChromDetectorMaxima(s, 10, 0, tDetector, p,
-							s, scoreList, chrom->getSegment());
-				}
-				trainingRegionList = detector->getRegionList();
+		// Detect candidates if desired
+		ChromDetectorMaxima * detector;
+		const vector<ILocation*> * trainingRegionList;
+		bool canDeleteDetector = true;
+		if (isCND) {
+			if (canPrintCandidates) {
+				detector = new ChromDetectorMaxima(s, 10, 0, tDetector, p,
+						s, scoreList, chrom);
+				detector->printIndex(SeqIndex::partFile(cndFile, r.ordinal));
+			} else {
+				detector = new ChromDetectorMaxima(s, 10, 0, tDetector, p,
+						s, scoreList, chrom->getSegment());
 			}
+			trainingRegionList = detector->getRegionList();
+		}
 
-			if (isCON && isConRepAvailable) {
-				LocationList * const locList =
-						otherRegionListCollection->getLocationList(
-								chrom->getHeader());
+		LocationList * locList = NULL;
+		if (isCON && isConRepAvailable) {
+			// The collection is shared by the sequences of a file
+			# pragma omp critical(red_other_regions)
+			{
+				locList = otherRegionListCollection->getLocationList(
+						chrom->getHeader());
 				if (isCND) {
 					locList->mergeWithAnotherList(detector->getRegionList());
 				}
-				trainingRegionList = locList->getList();
 			}
-
-			// The candidate regions are already copied to the location list
-			if (isCND && isCON && isConRepAvailable) {
-				delete detector;
-				canDeleteDetector = false;
-			}
-
-			// Train the HMM
-			if (isCND || (isCON && isConRepAvailable)) {
-				scorer->takeLog(t);
-				scoreList = scorer->getScores();
-				# pragma omp critical
-				{
-					hmm->train(scoreList, chrom->getSegment(), trainingRegionList);
-				}
-			}
-
-			// Free more memory
-			if (isCND && canDeleteDetector) {
-				delete detector;
-			}
-			delete scorer;
+			trainingRegionList = locList->getList();
 		}
 
-		if (isCON && isConRepAvailable) {
-			delete otherRegionListCollection;
+		// The candidate regions are already copied to the location list
+		if (isCND && isCON && isConRepAvailable) {
+			delete detector;
+			canDeleteDetector = false;
 		}
-		delete maker;
+
+		// Train the HMM
+		if (isCND || (isCON && isConRepAvailable)) {
+			scorer->takeLog(t);
+			scoreList = scorer->getScores();
+			# pragma omp critical(red_hmm_train)
+			{
+				hmm->train(scoreList, chrom->getSegment(), trainingRegionList);
+			}
+		}
+
+		// Free more memory
+		if (isCND && canDeleteDetector) {
+			delete detector;
+		}
+		delete scorer;
+		delete chrom;
+	});
+
+	for (int i = 0; i < chromCount; i++) {
+		if (otherCollections[i]) {
+			delete otherCollections[i];
+		}
+		if (isCND && canPrintCandidates) {
+			string cndFile = candidateDir + Util::fileSeparator
+					+ SeqIndex::nickName(fileList->at(i)) + ".cnd";
+			if (SeqIndex::mergeParts(cndFile, seqPerFile[i])) {
+				cout << "Printing candidates to: " << cndFile << endl;
+			}
+		}
 	}
 
 	// Normalize HMM's once training is finished

@@ -467,65 +467,81 @@ double HMM::decode(int rStart, int rEnd, vector<int> * scoreListIn,
 	Location check(rStart, rEnd);
 	// End check
 
-	vector<vector<double> > v(stateNumber);
+	// The score of a position determines its state: only one positive and
+	// one negative state can be reached at each position, and every other
+	// cell of the full stateNumber x size Viterbi matrix stays minusInf.
+	// Keeping just those two cells per position gives exactly the same path
+	// as Red 2.0's full matrix, with ~stateNumber/2 times less memory (the
+	// full matrix was ~300 MB per 1-Mb segment, and filling it dominated
+	// the scanning time).
 	int size = rEnd - rStart + 1;
-	for (int i = 0; i < stateNumber; i++) {
-		v[i] = vector<double>(size, minusInf);
-	}
-
-	vector<vector<int> > p(stateNumber);
-	for (int i = 0; i < stateNumber; i++) {
-		p[i] = vector<int>(size, -1);
-	}
+	vector<int> pstvState(size);	// state of the positive cell
+	vector<double> vPstv(size, minusInf), vNgtv(size, minusInf);
+	vector<int> pPstv(size, -1), pNgtv(size, -1);	// back pointers
 
 	// Initialize
-	int firstPstvState = getPstvState(rStart);
-	int firstNgtvState = positiveStateNumber + firstPstvState;
-	v[firstPstvState][0] = pList->at(firstPstvState);
-	v[firstNgtvState][0] = pList->at(firstNgtvState);
+	pstvState[0] = getPstvState(rStart);
+	vPstv[0] = pList->at(pstvState[0]);
+	vNgtv[0] = pList->at(positiveStateNumber + pstvState[0]);
 
 	// Recurs
 	for (int i = rStart + 1; i <= rEnd; i++) {
 		int vIndex = i - rStart;
 
 		// Obtain states from scores
-		int pPstvState = getPstvState(i - 1);
+		int pPstvState = pstvState[vIndex - 1];
 		int pNgtvState = positiveStateNumber + pPstvState;
 		int cPstvState = getPstvState(i);
 		int cNgtvState = positiveStateNumber + cPstvState;
+		pstvState[vIndex] = cPstvState;
 
 		// Set positive state
-		double p1 = v[pPstvState][vIndex - 1]
-				+ (*(*tList)[pPstvState])[cPstvState];
-		double p2 = v[pNgtvState][vIndex - 1]
-				+ (*(*tList)[pNgtvState])[cPstvState];
+		double p1 = vPstv[vIndex - 1] + (*(*tList)[pPstvState])[cPstvState];
+		double p2 = vNgtv[vIndex - 1] + (*(*tList)[pNgtvState])[cPstvState];
 		if (p1 > p2) {
-			v[cPstvState][vIndex] = p1;
-			p[cPstvState][vIndex] = pPstvState;
+			vPstv[vIndex] = p1;
+			pPstv[vIndex] = pPstvState;
 		} else {
-			v[cPstvState][vIndex] = p2;
-			p[cPstvState][vIndex] = pNgtvState;
+			vPstv[vIndex] = p2;
+			pPstv[vIndex] = pNgtvState;
 		}
 
 		// Set negative state
-		double p3 = v[pPstvState][vIndex - 1]
-				+ (*(*tList)[pPstvState])[cNgtvState];
-		double p4 = v[pNgtvState][vIndex - 1]
-				+ (*(*tList)[pNgtvState])[cNgtvState];
+		double p3 = vPstv[vIndex - 1] + (*(*tList)[pPstvState])[cNgtvState];
+		double p4 = vNgtv[vIndex - 1] + (*(*tList)[pNgtvState])[cNgtvState];
 		if (p3 > p4) {
-			v[cNgtvState][vIndex] = p3;
-			p[cNgtvState][vIndex] = pPstvState;
+			vNgtv[vIndex] = p3;
+			pNgtv[vIndex] = pPstvState;
 		} else {
-			v[cNgtvState][vIndex] = p4;
-			p[cNgtvState][vIndex] = pNgtvState;
+			vNgtv[vIndex] = p4;
+			pNgtv[vIndex] = pNgtvState;
 		}
 	}
 
-	// Decode
+	// The value of any state at position j of the full matrix
+	auto value = [&](int state, int j) {
+		if (state == pstvState[j]) {
+			return vPstv[j];
+		} else if (state == positiveStateNumber + pstvState[j]) {
+			return vNgtv[j];
+		}
+		return minusInf;
+	};
+	// The back pointer of any state at position j of the full matrix
+	auto back = [&](int state, int j) {
+		if (state == pstvState[j]) {
+			return pPstv[j];
+		} else if (state == positiveStateNumber + pstvState[j]) {
+			return pNgtv[j];
+		}
+		return -1;
+	};
+
+	// Decode: the same scan over all states, ties go to the lowest state
 	int lastBestState = 0;
-	double lastBestValue = v[0][size - 1];
+	double lastBestValue = value(0, size - 1);
 	for (int i = 1; i < stateNumber; i++) {
-		double currentValue = v[i][size - 1];
+		double currentValue = value(i, size - 1);
 		if (currentValue > lastBestValue) {
 			lastBestState = i;
 			lastBestValue = currentValue;
@@ -539,7 +555,9 @@ double HMM::decode(int rStart, int rEnd, vector<int> * scoreListIn,
 
 	stateList[stateListOriginalSize + size - 1] = lastBestState;
 	for (int i = size - 1; i > 0; i--) {
-		lastBestState = p[lastBestState][i];
+		// An unreachable state has no back pointer; Red 2.0 indexed with -1
+		// here. The check below reports it.
+		lastBestState = (lastBestState < 0) ? -1 : back(lastBestState, i);
 		stateList[stateListOriginalSize + i - 1] = lastBestState;
 	}
 

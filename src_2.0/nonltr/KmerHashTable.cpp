@@ -197,11 +197,26 @@ void KmerHashTable<I, V>::wholesaleIncrement(const char* sequence,
 	vector<I> hashList = vector<I>();
 	hash(sequence, firstKmerStart, lastKmerStart, &hashList);
 
-	# pragma omp critical
-	{
-		unsigned int size = hashList.size();
+	// Atomic increments instead of one critical section around the loop:
+	// integer counts, so the result does not depend on the order.
+	unsigned int size = hashList.size();
+	if (maxTableSize <= (1 << 16)) {
+		// Small tables (the background Markov models) would make every
+		// thread fight over the same cache lines: count locally first.
+		vector<V> local(maxTableSize, 0);
 		for (unsigned int i = 0; i < size; i++) {
-			I keyHash = hashList.at(i);
+			local[hashList[i]]++;
+		}
+		for (I j = 0; j < maxTableSize; j++) {
+			if (local[j] != 0) {
+				# pragma omp atomic update
+				values[j] += local[j];
+			}
+		}
+	} else {
+		for (unsigned int i = 0; i < size; i++) {
+			I keyHash = hashList[i];
+			# pragma omp atomic update
 			values[keyHash]++;
 		}
 	}

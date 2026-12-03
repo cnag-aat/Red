@@ -39,8 +39,9 @@ OScanner = ../bin/nonltr/Scanner.o
 OTrainer = ../bin/nonltr/Trainer.o
 OLocationList = ../bin/nonltr/LocationList.o
 OLocationListCollection = ../bin/nonltr/LocationListCollection.o
+OSeqIndex = ../bin/nonltr/SeqIndex.o
 
-OBJS = $(ORed) $(OInvalidInputException) $(OInvalidStateException) $(OFileDoesNotExistException) $(OInvalidOrderOfOperationsException) $(OInvalidOperationException) $(OInvalidScoreException) $(OUtil) $(OLocation) $(OEmptyLocation) $(OChromosome) $(OChromosomeOneDigit) $(OChromosomeRandom) $(OChromListMaker) $(OTableBuilder) $(OScorer) $(ODetectorMaxima) $(OChromDetector) $(OChromDetectorMaxima) $(OHMM) $(OScanner) $(OTrainer) $(OLocationList) $(OLocationListCollection)
+OBJS = $(ORed) $(OInvalidInputException) $(OInvalidStateException) $(OFileDoesNotExistException) $(OInvalidOrderOfOperationsException) $(OInvalidOperationException) $(OInvalidScoreException) $(OUtil) $(OLocation) $(OEmptyLocation) $(OChromosome) $(OChromosomeOneDigit) $(OChromosomeRandom) $(OChromListMaker) $(OTableBuilder) $(OScorer) $(ODetectorMaxima) $(OChromDetector) $(OChromDetectorMaxima) $(OHMM) $(OScanner) $(OTrainer) $(OLocationList) $(OLocationListCollection) $(OSeqIndex)
 
 #
 # Target
@@ -130,6 +131,9 @@ $(OScanner): nonltr/Scanner.cpp nonltr/Scanner.h nonltr/Chromosome.h nonltr/Chro
 $(OTrainer): nonltr/Trainer.cpp nonltr/Trainer.h nonltr/TableBuilder.h nonltr/KmerHashTable.h nonltr/KmerHashTable.cpp nonltr/HMM.h nonltr/ChromDetectorMaxima.h nonltr/Scorer.h nonltr/ChromListMaker.h utility/Util.h nonltr/LocationListCollection.h
 	$(CXX) $(CXXFLAGS) -c nonltr/Trainer.cpp -o $(OTrainer)
 	
+$(OSeqIndex): nonltr/SeqIndex.cpp nonltr/SeqIndex.h nonltr/Chromosome.h nonltr/ChromosomeOneDigit.h utility/Util.h
+	$(CXX) $(CXXFLAGS) -c nonltr/SeqIndex.cpp -o $(OSeqIndex)
+
 $(OChromListMaker): nonltr/ChromListMaker.cpp nonltr/ChromListMaker.h nonltr/Chromosome.h nonltr/ChromosomeOneDigit.h utility/Util.h
 	$(CXX) $(CXXFLAGS) -c nonltr/ChromListMaker.cpp -o $(OChromListMaker) 
 	

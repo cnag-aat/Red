@@ -87,7 +87,10 @@ void EnrichmentMarkovView<I, V>::count(const char * sequence, int start,
 
 	// Multiple by 2 if scanning the forward strand and its reverse complement
 	// l = l + (2 * (end - start + 1));
-	l = l + (end - start + 1);
+	// Called concurrently: the unsynchronised update in Red 2.0 could lose
+	// counts, and l scales every expected k-mer count.
+	# pragma omp atomic update
+	l += (end - start + 1);
 
 	int modelNumber = modelList->size();
 	for (int i = 0; i < modelNumber; i++) {

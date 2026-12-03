@@ -6,6 +6,7 @@
  */
 
 #include "TableBuilder.h"
+#include "SeqIndex.h"
 
 TableBuilder::TableBuilder(string dir, int motifSize, int order, int minObs) {
 	genomeDir = dir;
@@ -28,28 +29,24 @@ void TableBuilder::buildTable() {
 	vector<string> * fileList = new vector<string>();
 	Util::readChromList(genomeDir, fileList, "fa");
 
-	# pragma omp parallel for schedule(dynamic) num_threads(Util::CORE_NUM) reduction(+: genomeLength)
-	for (unsigned int i = 0; i < fileList->size(); i++) {
-		# pragma omp critical
-		{
-			cout << "Counting k-mers in " << fileList->at(i) << " ..." << endl;
+	// One task per sequence (largest first); updateTable splits the segments
+	// of a sequence over the threads too.
+	vector<SeqRecord> records = SeqIndex::build(*fileList);
+	long totalLength = 0;
+	SeqIndex::forEach(records, [&](const SeqRecord & r) {
+		ChromosomeOneDigit * chrom = SeqIndex::loadChromOneDigit(
+				fileList->at(r.fileIndex), r);
+		if (chrom) {
+			# pragma omp atomic update
+			totalLength += chrom->getEffectiveSize();
+			updateTable(chrom);
+			delete chrom;
 		}
-		ChromListMaker * maker = new ChromListMaker(fileList->at(i));
-		const vector<Chromosome *> * chromList = maker->makeChromOneDigitList();
+	});
+	genomeLength = totalLength;
+	cout << "Counted k-mers in " << records.size() << " sequences of ";
+	cout << fileList->size() << " file(s)." << endl;
 
-		for (unsigned int h = 0; h < chromList->size(); h++) {
-			ChromosomeOneDigit * chrom =
-					dynamic_cast<ChromosomeOneDigit *>(chromList->at(h));
-			if (chrom) {
-				genomeLength += chrom->getEffectiveSize();
-				updateTable(chrom);
-			} else {
-				throw InvalidStateException(string("Dynamic cast failed."));
-			}
-		}
-
-		delete maker;
-	}
 	// Check if overflow has occurred
 	kmerTable->checkOverflow();
 
@@ -82,18 +79,20 @@ void TableBuilder::updateTable(ChromosomeOneDigit * chrom) {
 	const vector<vector<int> *> * segment = chrom->getSegment();
 	const char * segBases = chrom->getBase()->c_str();
 
-	for (unsigned int s = 0; s < segment->size(); s++) {
+	if (!view) {
+		throw InvalidStateException(string("Dynamic cast failed."));
+	}
+
+	int segmentCount = segment->size();
+	# pragma omp taskloop grainsize(1)
+	for (int s = 0; s < segmentCount; s++) {
 		int start = segment->at(s)->at(0);
 		int end = segment->at(s)->at(1);
 		// cerr << "The segment length is: " << (end-start+1) << endl;
 
 		// Fast, but require some memory proportional to the segment length.
 		kmerTable->wholesaleIncrement(segBases, start, end - k + 1);
-		if (view) {
-			view->count(segBases, start, end);
-		} else {
-			throw InvalidStateException(string("Dynamic cast failed."));
-		}
+		view->count(segBases, start, end);
 
 		// Slow, but memory efficient
 		/*

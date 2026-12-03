@@ -30,7 +30,10 @@ void Scorer::score() {
 	const vector<vector<int> *> * segment = chrom->getSegment();
 	const char * segBases = chrom->getBase()->c_str();
 
-	for (int s = 0; s < segment->size(); s++) {
+	// Segments are scored independently; the table is only read here.
+	int segmentCount = segment->size();
+	# pragma omp taskloop grainsize(1)
+	for (int s = 0; s < segmentCount; s++) {
 		int start = segment->at(s)->at(0);
 		int end = segment->at(s)->at(1);
 		kmerTable->wholesaleValueOf(segBases, start, end - k + 1, scores,
@@ -56,7 +59,9 @@ void Scorer::takeLog(double base) {
 	double logBase = isOne ? log(1.5) : log(base);
 
 	const vector<vector<int> *> * segment = chrom->getSegment();
-	for (int s = 0; s < segment->size(); s++) {
+	int segmentCount = segment->size();
+	# pragma omp taskloop grainsize(1)
+	for (int s = 0; s < segmentCount; s++) {
 		int start = segment->at(s)->at(0);
 		int end = segment->at(s)->at(1);
 		for (int h = start; h <= end; h++) {

@@ -93,13 +93,22 @@ ChromosomeOneDigit::~ChromosomeOneDigit() {
  * This method converts nucleotides in the segments to single digit codes
  */
 void ChromosomeOneDigit::encodeNucleotides() {
+  // A 256-entry copy of the codes map: the same mapping, without two map
+  // lookups per base.
+  char code[256];
+  bool hasCode[256];
+  for (int c = 0; c < 256; c++) {
+    hasCode[c] = codes->count((char) c) > 0;
+    code[c] = hasCode[c] ? codes->at((char) c) : 0;
+  }
 
   for (unsigned int s = 0; s < segment->size(); s++) {
     int segStart = segment->at(s)->at(0);
     int segEnd = segment->at(s)->at(1);
     for (int i = segStart; i <= segEnd; i++) {
-      if (codes->count(base[i]) > 0) {
-	base[i] = codes->at(base[i]);
+      unsigned char c = base[i];
+      if (hasCode[c]) {
+	base[i] = code[c];
       } else {
 	string msg = "Invalid nucleotide: ";
 	msg.append(1, base[i]);
@@ -119,8 +128,8 @@ void ChromosomeOneDigit::encodeNucleotides() {
       for (int i = segStart; i <= segEnd; i++) {
 	char c = base[i];
 	if(c != 'N'){
-	  if (codes->count(c) > 0) {
-	    base[i] = codes->at(c);
+	  if (hasCode[(unsigned char) c]) {
+	    base[i] = code[(unsigned char) c];
 	  } else {
 	    string msg = "Invalid nucleotide: ";
 	    msg.append(1, c);
@@ -192,11 +201,21 @@ void ChromosomeOneDigit::makeComplement() {
 	complement.insert(map<char, char>::value_type('N', 'N'));
 	// complement.insert(map<char, char>::value_type((char) 4, (char) 4));
 
+	// A 256-entry copy of the map: the same mapping, without two map
+	// lookups per base.
+	char comp[256];
+	bool hasComp[256];
+	for (int c = 0; c < 256; c++) {
+		hasComp[c] = complement.count((char) c) > 0;
+		comp[c] = hasComp[c] ? complement.at((char) c) : 0;
+	}
+
 	// Convert a sequence to its complement
 	int seqLen = base.size();
 	for (int i = 0; i < seqLen; i++) {
-		if (complement.count(base[i]) > 0) {
-			base[i] = complement.at(base[i]);
+		unsigned char c = base[i];
+		if (hasComp[c]) {
+			base[i] = comp[c];
 		} else {
 			cerr << "Error: The digit " << (char) base[i];
 			cerr << " does not represent a base." << endl;

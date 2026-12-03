@@ -6,6 +6,7 @@
  *      This class has a collection of utilities.
  */
 #include "Util.h"
+#include <sys/stat.h>
 
 Util::Util() {
 	// TODO Auto-generated constructor stub
@@ -193,6 +194,13 @@ void Util::readChromList(string genomeDir, vector<string> * chromList,
 	// This function may not be platform-independent
 	// Credit: http://www.cplusplus.com/forum/beginner/9173/
 	DIR * dirPtr;
+
+	// A single FASTA file instead of a directory
+	struct stat fileInfo;
+	if (stat(genomeDir.c_str(), &fileInfo) == 0 && S_ISREG(fileInfo.st_mode)) {
+		chromList->push_back(genomeDir);
+		return;
+	}
 
 	if (!(dirPtr = opendir(genomeDir.c_str()))) {
 		cerr << "Error with directory: " << genomeDir << endl;

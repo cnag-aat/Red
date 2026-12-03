@@ -30,7 +30,11 @@ void ChromDetectorMaxima::start(double s, double w, double m, double t,
 
 	regionList = new vector<ILocation *> ();
 
+	// Segments are independent: detect them in parallel and keep the regions
+	// in segment order.
 	int segmentCount = segmentList->size();
+	vector<vector<ILocation *> > perSegment(segmentCount);
+	# pragma omp taskloop grainsize(1) shared(perSegment)
 	for (int i = 0; i < segmentCount; i++) {
 		int segStart = segmentList->at(i)->at(0);
 		int segEnd = segmentList->at(i)->at(1);
@@ -46,14 +50,22 @@ void ChromDetectorMaxima::start(double s, double w, double m, double t,
 			const vector<ILocation *> * segRegions = detector->getRegionList();
 			int segRegionCount = segRegions->size();
 			for (int h = 0; h < segRegionCount; h++) {
-				regionList->push_back(new Location(*(segRegions->at(h))));
+				perSegment[i].push_back(new Location(*(segRegions->at(h))));
 			}
 
 			delete detector;
 		} else {
-			cout << "\tSkipping a short segment: ";
-			cout << segStart << "-" << segEnd << endl;
+			# pragma omp critical(red_cout)
+			{
+				cout << "\tSkipping a short segment: ";
+				cout << segStart << "-" << segEnd << endl;
+			}
 		}
+	}
+
+	for (int i = 0; i < segmentCount; i++) {
+		regionList->insert(regionList->end(), perSegment[i].begin(),
+				perSegment[i].end());
 	}
 }
 

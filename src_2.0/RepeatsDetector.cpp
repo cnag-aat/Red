@@ -18,6 +18,7 @@
 #include "nonltr/HMM.h"
 #include "nonltr/Scanner.h"
 #include "nonltr/ChromListMaker.h"
+#include "nonltr/SeqIndex.h"
 #include "utility/Util.h"
 
 using namespace std;
@@ -146,124 +147,117 @@ void drive(map<string, string> * const param) {
 
 		unsigned long genomeLen = 0;
 		unsigned long repeatLen = 0;
-
 		unsigned int chromCount = fileList->size();
-		# pragma omp parallel for schedule(dynamic) num_threads(Util::CORE_NUM)
-		for (unsigned int i = 0; i < chromCount; i++) {
-			# pragma omp critical
-			{
-				cout << "Scanning: " << fileList->at(i) << endl;
-			}	
-			// Output file name
-			string path(fileList->at(i));
-			int slashLastIndex = path.find_last_of(Util::fileSeparator);
-			int dotLastIndex = path.find_last_of(".");
-			string nickName = path.substr(slashLastIndex + 1,
-					dotLastIndex - slashLastIndex - 1);
 
-			// Process each sequence with the ith file
-			ChromListMaker * maker = new ChromListMaker(fileList->at(i));
-			const vector<Chromosome *> * chromList =
-					maker->makeChromOneDigitList();
+		int format = atoi(param->at(FRM_PRM).c_str());
+		string rptExt = (format == 2) ? string(".bed") : string(".rpt");
+		// Final output file of the ith input file
+		auto outFile = [&](const string & prm, unsigned int i,
+				const string & ext) {
+			return param->at(prm) + Util::fileSeparator
+					+ SeqIndex::nickName(fileList->at(i)) + ext;
+		};
 
-			ChromListMaker * oMaker = new ChromListMaker(fileList->at(i));
-			const vector<Chromosome *> * oChromList;
-			if (param->count(MSK_PRM) > 0) {
-				oChromList = oMaker->makeChromList();
+		// One task per sequence, largest first. Each sequence writes its
+		// output to part files that are concatenated per input file below.
+		vector<SeqRecord> records = SeqIndex::build(*fileList);
+		vector<unsigned int> seqPerFile = SeqIndex::countPerFile(records,
+				fileList->size());
+		cout << "Scanning " << records.size() << " sequences in ";
+		cout << fileList->size() << " file(s) using " << Util::CORE_NUM;
+		cout << " threads ..." << endl;
+
+		SeqIndex::forEach(records, [&](const SeqRecord & r) {
+			const string & file = fileList->at(r.fileIndex);
+			ChromosomeOneDigit * chrom = SeqIndex::loadChromOneDigit(file, r);
+			if (!chrom) {
+				return;
 			}
+			unsigned long chromLen = chrom->size();
 
-			for (unsigned int h = 0; h < chromList->size(); h++) {
-				ChromosomeOneDigit * chrom =
-						dynamic_cast<ChromosomeOneDigit *>(chromList->at(h));
-				genomeLen += chrom->size();
+			HMM * copyHMM = new HMM(*trainer->getHmm());
 
-				HMM * copyHMM = new HMM(*trainer->getHmm());
+			// Scan the forward strand
+			Scanner * scanner = new Scanner(copyHMM, k, chrom,
+					trainer->getTable());
 
-				// Scan the forward strand
-				Scanner * scanner = new Scanner(copyHMM, k, chrom,
-						trainer->getTable());
+			// Scan the reverse complement
+			chrom->makeRC();
+			Scanner * scannerRC = new Scanner(copyHMM, k, chrom,
+					trainer->getTable());
+			scannerRC->makeForwardCoordinates();
+			scanner->mergeWithOtherRegions(scannerRC->getRegionList());
+			delete scannerRC;
+			chrom->makeRC();
 
-				// Scan the reverse complement
-				chrom->makeRC();
-				Scanner * scannerRC = new Scanner(copyHMM, k, chrom,
-						trainer->getTable());
-				scannerRC->makeForwardCoordinates();
-				scanner->mergeWithOtherRegions(scannerRC->getRegionList());
-				delete scannerRC;
-				chrom->makeRC();
+			// Scan the reverse
+			chrom->makeR();
+			Scanner * scannerR = new Scanner(copyHMM, k, chrom,
+					trainer->getTable());
+			scannerR->makeForwardCoordinates();
+			scanner->mergeWithOtherRegions(scannerR->getRegionList());
+			delete scannerR;
 
-				// Scan the reverse
+			unsigned long chromRepeatLen = scanner->getTotalRegionLength();
+
+			//@@ The chromosome now has the sequence of the reverse strand
+			// The actual strand is calculated if the user requested the scores.
+
+			if (param->count(SCO_PRM) > 0) {
+				// Calculate the forward strand from the reverse
 				chrom->makeR();
-				Scanner * scannerR = new Scanner(copyHMM, k, chrom,
-						trainer->getTable());
-				scannerR->makeForwardCoordinates();
-				scanner->mergeWithOtherRegions(scannerR->getRegionList());
-				delete scannerR;
-
-				repeatLen += scanner->getTotalRegionLength();
-
-				//@@ The chromosome now has the sequence of the reverse strand
-				// The actual strand is calculated if the user requested the scores.
-
-				// Print according to the user's requests
-				bool canAppend = (h == 0) ? false : true;
-
-				if (param->count(SCO_PRM) > 0) {
-					// Calculate the forward strand from the reverse
-					chrom->makeR();
-
-					string scoFile = param->at(SCO_PRM) + Util::fileSeparator
-							+ nickName + ".scr";
-					if (!canAppend) {
-						# pragma omp critical
-						{
-							cout << "Printing scores to: " << scoFile << endl;
-						}
-					}
-					// Make sure to print the original E-values not their logarithm
-					Scorer * scorer = new Scorer(chrom, trainer->getTable());
-					scorer->printScores(scoFile, canAppend);
-					delete scorer;
-				}
-
-				if (param->count(RPT_PRM) > 0) {
-					string ext(".rpt");
-					if (atoi(param->at(FRM_PRM).c_str()) == 2) {
-						ext = string(".bed");
-					}
-					string rptFile = param->at(RPT_PRM) + Util::fileSeparator
-							+ nickName + ext;
-					if (!canAppend) {
-						# pragma omp critical
-						{
-							cout << "Printing locations to: " << rptFile << endl;
-						}
-					}
-					scanner->printIndex(rptFile, canAppend,
-							atoi(param->at(FRM_PRM).c_str()));
-				}
-
-				if (param->count(MSK_PRM) > 0) {
-					string mskFile = param->at(MSK_PRM) + Util::fileSeparator
-							+ nickName + ".msk";
-					if (!canAppend) {
-						# pragma omp critical
-						{
-							cout << "Printing masked sequence to: " << mskFile
-								<< endl;
-						}
-					}
-					Chromosome * oChrom = oChromList->at(h);
-					scanner->printMasked(mskFile, *oChrom, canAppend);
-				}
-
-				// Free memory
-				delete scanner;
-				delete copyHMM;
+				// Make sure to print the original E-values not their logarithm
+				Scorer * scorer = new Scorer(chrom, trainer->getTable());
+				scorer->printScores(SeqIndex::partFile(
+						outFile(SCO_PRM, r.fileIndex, ".scr"), r.ordinal), false);
+				delete scorer;
 			}
 
-			delete maker;
-			delete oMaker;
+			if (param->count(RPT_PRM) > 0) {
+				scanner->printIndex(SeqIndex::partFile(
+						outFile(RPT_PRM, r.fileIndex, rptExt), r.ordinal), false,
+						format);
+			}
+
+			if (param->count(MSK_PRM) > 0) {
+				Chromosome * oChrom = SeqIndex::loadChrom(file, r);
+				scanner->printMasked(SeqIndex::partFile(
+						outFile(MSK_PRM, r.fileIndex, ".msk"), r.ordinal),
+						*oChrom, false);
+				delete oChrom;
+			}
+
+			// Free memory
+			delete scanner;
+			delete copyHMM;
+			delete chrom;
+
+			# pragma omp atomic update
+			genomeLen += chromLen;
+			# pragma omp atomic update
+			repeatLen += chromRepeatLen;
+		});
+
+		// Assemble the output of each input file in sequence order
+		for (unsigned int i = 0; i < chromCount; i++) {
+			if (param->count(SCO_PRM) > 0) {
+				string f = outFile(SCO_PRM, i, ".scr");
+				if (SeqIndex::mergeParts(f, seqPerFile[i])) {
+					cout << "Printing scores to: " << f << endl;
+				}
+			}
+			if (param->count(RPT_PRM) > 0) {
+				string f = outFile(RPT_PRM, i, rptExt);
+				if (SeqIndex::mergeParts(f, seqPerFile[i])) {
+					cout << "Printing locations to: " << f << endl;
+				}
+			}
+			if (param->count(MSK_PRM) > 0) {
+				string f = outFile(MSK_PRM, i, ".msk");
+				if (SeqIndex::mergeParts(f, seqPerFile[i])) {
+					cout << "Printing masked sequence to: " << f << endl;
+				}
+			}
 		}
 
 		cout << "Genome length: " << genomeLen;
@@ -315,6 +309,8 @@ int main(int argc, char * argv[]) {
 	string message = string("Valid argument pairs:\n");
 
 	message.append("\t-gnm input genome directory, required.\n");
+	message.append("\t\tA single FASTA file (any extension) is accepted too; its output\n");
+	message.append("\t\tfiles are named after it, as for a file in a directory.\n");
 	message.append(
 			"\t\tFiles with \".fa\" extension in this directory are used for completing the table of the adjusted counts.\n");
 	message.append("\t\tThese Files are scanned for repeats.\n");
@@ -359,6 +355,9 @@ int main(int argc, char * argv[]) {
 			"\t\tThe output format are zero based and the end is exclusive.\n");
 	message.append("\t-hmo file where the HMM is saved, optional.\n");
 	message.append("\t-cor integer of the number of threads, optional.\n");
+	message.append("\t\tSequences are processed in parallel, largest first, and the\n");
+	message.append("\t\t1-Mb segments of a sequence too, so a single multi-FASTA file\n");
+	message.append("\t\tis processed as fast as one file per sequence.\n");
 	message.append("\t\tThe more threads, the higher the memory requirement.\n");
 	message.append("\t\tThe defaul is the number of cores - 1, or 1 if single core is found.\n\n");
 
@@ -411,16 +410,13 @@ int main(int argc, char * argv[]) {
 		// Set the number of threads
 		if(param->count(COR_PRM) > 0) {
 			int corNum = atoi(param->at(COR_PRM).c_str());
-			if( corNum < Util::CORE_NUM) {
-				Util::CORE_NUM = corNum;
-				cout << "Using " << Util::CORE_NUM << " threads.";
-				cout << endl;
-			} else {
-				cout << "The number of threads provided it too high. ";
-				cout << "Using the default of ";
-				cout << Util::CORE_NUM << " threads." << endl; 
+			if (corNum < 1) {
+				cerr << "The number of threads must be at least 1." << endl;
+				return 1;
 			}
+			Util::CORE_NUM = corNum;
 		}
+		cout << "Using " << Util::CORE_NUM << " threads." << endl;
 
 		// Check if the user provided the essential arguments
 
@@ -433,21 +429,16 @@ int main(int argc, char * argv[]) {
 				cout << "Calculating the length, k, of the k-mer ";
 				cout << "based on the input genome ... " << endl;
 
-				# pragma omp parallel for schedule(dynamic) num_threads(Util::CORE_NUM) reduction(+: genomeLength)
-				for (unsigned int i = 0; i < fileList->size(); i++) {
-					# pragma omp critical
-					{
-						cout << "\t" << fileList->at(i) << endl;
+				vector<SeqRecord> records = SeqIndex::build(*fileList);
+				SeqIndex::forEach(records, [&](const SeqRecord & r) {
+					Chromosome * chrom = SeqIndex::loadChrom(
+							fileList->at(r.fileIndex), r);
+					if (chrom) {
+						# pragma omp atomic update
+						genomeLength += chrom->getEffectiveSize();
+						delete chrom;
 					}
-					ChromListMaker * maker = new ChromListMaker(
-							fileList->at(i));
-					const vector<Chromosome *> * chromList =
-							maker->makeChromList();
-					for (unsigned int h = 0; h < chromList->size(); h++) {
-						genomeLength += chromList->at(h)->getEffectiveSize();
-					}
-					delete maker;
-				}
+				});
 				fileList->clear();
 				delete fileList;
 
@@ -549,26 +540,18 @@ int main(int argc, char * argv[]) {
 				vector<string> *fileList = new vector<string>();
 				Util::readChromList(param->at(GNM_PRM), fileList, "fa");
 
-				# pragma omp parallel for num_threads(Util::CORE_NUM) schedule(dynamic) reduction(+: genomeGc, genomeLength)
-				for (unsigned int i = 0; i < fileList->size(); i++) {
-					# pragma omp critical 
-					{
-						cout << "\t" << fileList->at(i) << endl;
+				vector<SeqRecord> records = SeqIndex::build(*fileList);
+				SeqIndex::forEach(records, [&](const SeqRecord & r) {
+					Chromosome * chrom = SeqIndex::loadChrom(
+							fileList->at(r.fileIndex), r);
+					if (chrom) {
+						# pragma omp atomic update
+						genomeGc += chrom->getGcContent();
+						# pragma omp atomic update
+						genomeLength += chrom->getEffectiveSize();
+						delete chrom;
 					}
-
-
-					ChromListMaker * maker = new ChromListMaker(
-							fileList->at(i));
-					const vector<Chromosome *> * chromList =
-							maker->makeChromList();
-
-					for (unsigned int h = 0; h < chromList->size(); h++) {
-						genomeGc += chromList->at(h)->getGcContent();
-						genomeLength += chromList->at(h)->getEffectiveSize();
-					}
-
-					delete maker;
-				}
+				});
 				fileList->clear();
 				delete fileList;
 
