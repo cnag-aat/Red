@@ -23,9 +23,16 @@ CXX=${CXX:-g++}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 maxt=$(echo $threads | tr ' ' '\n' | sort -n | tail -1)
 
+if ! command -v "$CXX" >/dev/null; then
+	echo "compiler '$CXX' not found in PATH: load a GCC module (needs OpenMP) or set CXX" >&2
+	exit 1
+fi
+echo "compiler: $(command -v "$CXX") ($("$CXX" --version | head -1))"
+
 build() {  # build <commit|HEAD> <dest-binary>
 	local w=$out/build_$1
 	rm -rf "$w"
+	git -C "$repo" worktree prune
 	git -C "$repo" worktree add --force --detach "$w" "$1" >/dev/null
 	(cd "$w/src_2.0" && make bin >/dev/null 2>&1; make CXX="$CXX" -j8 > "$out/build_$1.log" 2>&1) ||
 		{ echo "build of $1 failed, see $out/build_$1.log" >&2; exit 1; }
