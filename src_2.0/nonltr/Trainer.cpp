@@ -155,6 +155,13 @@ void Trainer::stage3() {
 	}
 	double hmmBase = isOne ? 1.5 : t;
 
+	// log(0) would give a meaningless number of states
+	if (max < 1) {
+		cout << "Warning: the maximum k-mer score is " << max;
+		cout << ", using 1 instead." << endl;
+		max = 1;
+	}
+
 	// Make a list of candidate HMM
 	int stateCount = 2 * (ceil(log(max) / log(hmmBase)) + 1);
 

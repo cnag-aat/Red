@@ -96,7 +96,10 @@ void ChromDetectorMaxima::printIndex(string outputFile, bool canAppend) {
 		outIndex << endl;
 	}
 
+	outIndex.flush();
+	Util::checkStream(outIndex, outputFile, "write to");
 	outIndex.close();
+	Util::checkStream(outIndex, outputFile, "close");
 }
 
 const vector<ILocation*>* ChromDetectorMaxima::getRegionList() const {

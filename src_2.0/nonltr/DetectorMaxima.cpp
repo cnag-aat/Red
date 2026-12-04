@@ -132,6 +132,10 @@ DetectorMaxima::~DetectorMaxima() {
 void DetectorMaxima::makeMask() {
 	const double PI = 3.14159265358979323846;
 	double sigma = (double) s / 3.5;
+	// -gau 0 would divide by zero
+	if (sigma <= 0.0) {
+		sigma = 0.1;
+	}
 	const double PART_1 = 1 / sqrt(2 * PI * pow(sigma, 2));
 
 	int l = 2 * s + 1;

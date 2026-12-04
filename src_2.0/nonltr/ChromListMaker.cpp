@@ -57,11 +57,14 @@ ChromListMaker::~ChromListMaker() {
 const vector<Chromosome *> * ChromListMaker::makeChromList() {
 	ifstream in(seqFile.c_str());
 	bool isFirst = true;
-	Chromosome * chrom;
+	Chromosome * chrom = NULL;
 
 	while (in.good()) {
 		string line;
 		getline(in, line);
+		if (line.empty()) {
+			continue;
+		}
 		if (line[0] == '>') {
 			if (!isFirst) {
 				chrom->finalize();
@@ -76,17 +79,19 @@ const vector<Chromosome *> * ChromListMaker::makeChromList() {
 
 			chrom = new Chromosome();
 			chrom->setHeader(line);
-		} else {
+		} else if (chrom != NULL) {
 			chrom->appendToSequence(line);
 		}
 		line.clear();
 	}
-	chrom->finalize();
-
-	if (chrom->getEffectiveSize() > 0) {
-		chromList->push_back(chrom);
-	} else {
-		delete chrom;
+	// An empty file, or one without a header, has no sequence.
+	if (chrom != NULL) {
+		chrom->finalize();
+		if (chrom->getEffectiveSize() > 0) {
+			chromList->push_back(chrom);
+		} else {
+			delete chrom;
+		}
 	}
 
 	in.close();
@@ -100,11 +105,14 @@ const vector<Chromosome *> * ChromListMaker::makeChromList() {
 const vector<Chromosome *> * ChromListMaker::makeChromOneDigitList() {
 	ifstream in(seqFile.c_str());
 	bool isFirst = true;
-	ChromosomeOneDigit * chrom;
+	ChromosomeOneDigit * chrom = NULL;
 
 	while (in.good()) {
 		string line;
 		getline(in, line);
+		if (line.empty()) {
+			continue;
+		}
 		if (line[0] == '>') {
 			if (!isFirst) {
 				chrom->finalize();
@@ -119,16 +127,18 @@ const vector<Chromosome *> * ChromListMaker::makeChromOneDigitList() {
 
 			chrom = new ChromosomeOneDigit();
 			chrom->setHeader(line);
-		} else {
+		} else if (chrom != NULL) {
 			chrom->appendToSequence(line);
 		}
 	}
 
-	chrom->finalize();
-	if (chrom->getEffectiveSize() > 0) {
-		chromList->push_back(chrom);
-	} else {
-		delete chrom;
+	if (chrom != NULL) {
+		chrom->finalize();
+		if (chrom->getEffectiveSize() > 0) {
+			chromList->push_back(chrom);
+		} else {
+			delete chrom;
+		}
 	}
 	in.close();
 

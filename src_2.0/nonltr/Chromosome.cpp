@@ -134,6 +134,9 @@ void Chromosome::readFasta() {
 	while (in.good()) {
 		string line;
 		getline(in, line);
+		if (line.empty()) {
+			continue;
+		}
 		if (line[0] == '>') {
 			if (!isFirst) {
 				string msg = "Chromosome file: ";
@@ -207,6 +210,13 @@ void Chromosome::mergeSegments() {
 	// To do: set the size of the segment to 2
 
 	vector<vector<int> *> * mSegment = new vector<vector<int> *>();
+
+	// A sequence of N only has no segment.
+	if (segment->empty()) {
+		delete segment;
+		segment = mSegment;
+		return;
+	}
 
 	int s = segment->at(0)->at(0);
 	int e = segment->at(0)->at(1);

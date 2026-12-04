@@ -304,7 +304,10 @@ void Scanner::printScores(string outputFile, bool canAppend) {
 		outScores << endl;
 	}
 	outScores << endl;
+	outScores.flush();
+	Util::checkStream(outScores, outputFile, "write to");
 	outScores.close();
+	Util::checkStream(outScores, outputFile, "close");
 }
 
 void Scanner::printIndex(string outputFile, bool canAppend, int frmt) {
@@ -346,7 +349,10 @@ void Scanner::printIndex(string outputFile, bool canAppend, int frmt) {
 		}
 	}
 
+	outIndex.flush();
+	Util::checkStream(outIndex, outputFile, "write to");
 	outIndex.close();
+	Util::checkStream(outIndex, outputFile, "close");
 }
 
 unsigned int Scanner::getTotalRegionLength() {
@@ -390,7 +396,10 @@ void Scanner::printMasked(string outputFile, Chromosome& oChrom,
 		text.push_back('\n');
 	}
 	outMask.write(text.data(), text.size());
+	outMask.flush();
+	Util::checkStream(outMask, outputFile, "write to");
 	outMask.close();
+	Util::checkStream(outMask, outputFile, "close");
 }
 
 const vector<ILocation*>* Scanner::getRegionList() {

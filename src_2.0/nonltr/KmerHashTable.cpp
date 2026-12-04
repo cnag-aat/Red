@@ -415,7 +415,10 @@ void KmerHashTable<I, V>::printTable(string output) {
 		out << " -> " << values[hash(keys.at(i), 0)] << endl;
 	}
 
+	out.flush();
+	Util::checkStream(out, output, "write to");
 	out.close();
+	Util::checkStream(out, output, "close");
 	keys.clear();
 }
 

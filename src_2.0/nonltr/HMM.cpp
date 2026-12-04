@@ -341,6 +341,10 @@ void HMM::normalize() {
 	for (int i = 0; i < stateNumber; i++) {
 		sum += pList->at(i);
 	}
+	// No training data at all: 0/0 would make every prior NaN.
+	if (sum == 0.0) {
+		sum = 1.0;
+	}
 	for (int i = 0; i < stateNumber; i++) {
 		(*pList)[i] = log(pList->at(i) / sum);
 	}
@@ -356,6 +360,10 @@ void HMM::normalize() {
 		double sum = 0.0;
 		for (int j = 0; j < stateNumber; j++) {
 			sum += row->at(j);
+		}
+		// A state that was never visited: 0/0 would make its row NaN.
+		if (sum == 0.0) {
+			sum = 1.0;
 		}
 
 		for (int j = 0; j < stateNumber; j++) {
@@ -452,7 +460,10 @@ void HMM::print(string hmo) {
 	}
 	out << endl << endl;
 
+	out.flush();
+	Util::checkStream(out, hmo, "write to");
 	out.close();
+	Util::checkStream(out, hmo, "close");
 }
 
 /**

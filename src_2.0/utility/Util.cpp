@@ -420,6 +420,19 @@ void Util::revCompDig(string * s, string * rc) {
 	revCompDig(s->c_str(), 0, s->size() - 1, rc);
 }
 
+void Util::checkStream(const ostream & out, const string & fileName,
+		const string & stage) {
+	if (!out.good()) {
+		string msg("Failed to ");
+		msg.append(stage);
+		msg.append(" the file: ");
+		msg.append(fileName);
+		msg.append(". Its contents may be incomplete. Check the free space, ");
+		msg.append("the quota and the permissions of the file system.");
+		throw InvalidOperationException(msg);
+	}
+}
+
 void Util::writeFasta(const string& sequence, const string& header,
 		const string& outputFile) {
 	ofstream outMask;
@@ -434,7 +447,10 @@ void Util::writeFasta(const string& sequence, const string& header,
 		}
 		outMask << endl;
 	}
+	outMask.flush();
+	Util::checkStream(outMask, outputFile, "write to");
 	outMask.close();
+	Util::checkStream(outMask, outputFile, "close");
 }
 
 int Util::sumTotalLength(const vector<ILocation *> * list) {

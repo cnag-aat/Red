@@ -442,6 +442,11 @@ int main(int argc, char * argv[]) {
 				fileList->clear();
 				delete fileList;
 
+				if (genomeLength == 0) {
+					cerr << "The genome has no bases other than N: ";
+					cerr << "cannot calculate the k-mer length." << endl;
+					return 1;
+				}
 				double temp = log(genomeLength) / log(4.0);
 
 				int k = floor(temp);
@@ -556,7 +561,13 @@ int main(int argc, char * argv[]) {
 				delete fileList;
 
 				// 2: Calculate the gc content of the input genome
-				double gc = 100.00 * genomeGc / genomeLength;
+				double gc = 50.0;
+				if (genomeLength > 0) {
+					gc = 100.00 * genomeGc / genomeLength;
+				} else {
+					cout << "Warning: the genome has no bases other than N, ";
+					cout << "assuming a GC content of 50%." << endl;
+				}
 				int w = 20;
 				if (gc < 33 || gc > 67) {
 					w = 40;
@@ -657,8 +668,19 @@ int main(int argc, char * argv[]) {
 		}
 		cout << endl;
 
-		// Start!
-		drive(param);
+		// Start! Anything that goes wrong in here, a failed write above all,
+		// must reach the caller as a non-zero exit status: a pipeline cannot
+		// tell a truncated output file from a complete one.
+		try {
+			drive(param);
+		} catch (const std::exception & e) {
+			cerr << endl << "Red failed: " << e.what() << endl;
+			return EXIT_FAILURE;
+		} catch (...) {
+			// Red's other exception types print their message when created.
+			cerr << endl << "Red failed." << endl;
+			return EXIT_FAILURE;
+		}
 
 		// Clear parameters when done.
 		param->clear();
@@ -667,8 +689,8 @@ int main(int argc, char * argv[]) {
 		cerr << "Argument pairs of the form: -flag value are required.";
 		cerr << endl;
 		cerr << message << endl;
+		return EXIT_FAILURE;
 	}
 
-	//return EXIT_SUCCESS;
-	return 0;
+	return EXIT_SUCCESS;
 }

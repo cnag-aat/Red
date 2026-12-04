@@ -357,7 +357,10 @@ void ChromosomeRandom::printSequence(string outputFile, string * baseToPrint) {
 	}
 	outSequence << endl;
 
+	outSequence.flush();
+	Util::checkStream(outSequence, outputFile, "write to");
 	outSequence.close();
+	Util::checkStream(outSequence, outputFile, "close");
 }
 
 } /* namespace nonltr */

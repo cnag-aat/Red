@@ -12,6 +12,7 @@ TableBuilder::TableBuilder(string dir, int motifSize, int order, int minObs) {
 	genomeDir = dir;
 	k = motifSize;
 	genomeLength = 0;
+	maxValue = 0;
 	// kmerTable = new KmerHashTable(k);
 	// kmerTable = new EnrichmentView(k);
 

@@ -104,7 +104,10 @@ void Scorer::printScores(string outputFile, bool canAppend) {
 	}
 	outScores << endl;
 
+	outScores.flush();
+	Util::checkStream(outScores, outputFile, "write to");
 	outScores.close();
+	Util::checkStream(outScores, outputFile, "close");
 }
 
 int Scorer::countLessOrEqual(int thr) {

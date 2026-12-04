@@ -11,6 +11,7 @@
 #include "Location.h"
 #include "../exception/FileDoesNotExistException.h"
 #include "../exception/InvalidInputException.h"
+#include "../exception/InvalidOperationException.h"
 
 #include <vector>
 #include <string>
@@ -36,6 +37,15 @@ private:
 	~Util();
 
 public:
+	/**
+	 * Throw InvalidOperationException if an output stream has failed. A
+	 * failed write (full disk, quota, read-only mount) only sets a flag on
+	 * the stream, so without this a truncated output file looks complete
+	 * and Red still exits with 0. stage is used in the message: "write to",
+	 * "close". From glennhickey/red.
+	 */
+	static void checkStream(const ostream & out, const string & fileName,
+			const string & stage);
 	static string * emptyString;
 	static string fileSeparator;
 	static unsigned int CORE_NUM;

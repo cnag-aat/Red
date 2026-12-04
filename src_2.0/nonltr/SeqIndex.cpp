@@ -153,7 +153,10 @@ bool SeqIndex::mergeParts(const string & finalFile, unsigned int count) {
 		remove(part.c_str());
 	}
 	if (opened) {
+		out.flush();
+		Util::checkStream(out, finalFile, "write to");
 		out.close();
+		Util::checkStream(out, finalFile, "close");
 	}
 	return opened;
 }
