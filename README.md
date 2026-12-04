@@ -7,17 +7,22 @@ few new options and some bug fixes to Red 2.0. See
 
 ## Compiling
 
-Requirement: GNU gcc 8.2 or higher, with OpenMP. The Makefile uses `g++-8`;
-give another compiler on the command line instead of editing it.
+Requirement: a C++14 compiler with OpenMP (GNU gcc 8.2 or higher, or clang
+with libomp). The Makefile uses `g++`; give another compiler, and extra
+flags, on the command line.
 
 The following commands, run in `src_2.0`, make the required directories and
 then the binary, which is located under the `bin` directory:
 
     make bin
-    make CXX=g++
+    make
 
-On a cluster with modules, load a GCC module first (for example
-`module load GCC/14.3.0`).
+    # another compiler, more jobs
+    make CXX=g++-13 -j8
+
+`CXXFLAGS` (default `-O3 -g -Wall ...`), `CPPFLAGS` and `LDFLAGS` can be
+overridden; `-std=c++14 -fopenmp` are always added. On a cluster with
+modules, load a GCC module first (for example `module load GCC/14.3.0`).
 
 ## Usage
 

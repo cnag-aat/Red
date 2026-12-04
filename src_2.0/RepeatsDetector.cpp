@@ -1,7 +1,7 @@
 //============================================================================
 // Name        : RepeatsDetector.cpp
 // Author      : Hani Zakaria Girgis, PhD
-// Version     : 2.0
+// Version     : 2.1.0 (threads, cnag-aat/Red; based on 2.0)
 // Description : Red (RepeatsDetector)
 //============================================================================
 #include <stdio.h>
@@ -329,7 +329,7 @@ int main(int argc, char * argv[]) {
 	cout << "This is Red (REpeat Detector) designed and developed by ";
 	cout << "Hani Zakaria Girgis, PhD." << endl << endl;
 
-	cout << "Version: 2.0" << endl << endl;
+	cout << "Version: 2.1.0 (multi-threaded, https://github.com/cnag-aat/Red)" << endl << endl;
 
 	string message = string("Valid argument pairs:\n");
 

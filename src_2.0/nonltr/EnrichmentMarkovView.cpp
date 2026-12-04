@@ -136,7 +136,7 @@ void EnrichmentMarkovView<I, V>::processTable() {
 	// int segLength = ceil(KmerHashTable<I, V>::maxTableSize / (double) Util::CORE_NUM);
 	
 
-	std::pair<I,I> segInfo = getSegmentLengthAndCount();
+	std::pair<I,I> segInfo = this->getSegmentLengthAndCount();
 	# pragma omp parallel for num_threads(Util::CORE_NUM) schedule(dynamic)
 	for(I hani = 0; hani < std::get<1>(segInfo); hani++){
 		// Set the boundaries of the inner loop
