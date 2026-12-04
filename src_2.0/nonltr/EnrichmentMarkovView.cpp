@@ -241,16 +241,13 @@ void EnrichmentMarkovView<I, V>::processTable() {
 			 / (exp + 1.0)));
 			 */
 
-			// Increment the quaternary number:
-			// 1 - guard against overflow.
-			// @@ Need to review this part
-			if (q[0] == base - 1) {
-				string z("");
-				z.append(1, 0);
-				q = z + q;
-			}
-
-			// 2 - increment the quaternary number by 1.
+			// Increment the quaternary number. q always has k digits: y is
+			// below 4^k, so it cannot overflow. Red 2.0 prepended a 0 here
+			// once the first digit reached 3, which shifted every later
+			// k-mer starting with T by one digit, so their expected counts
+			// were read for the wrong k-mers. Since each block of the table
+			// restarts from a fresh k-digit q, how many of them were right
+			// depended on the number of blocks, i.e. on -cor.
 			int qLen = q.size();
 			for (int i = qLen - 1; i >= 0; i--) {
 				if (q[i] + 1 < base) {
