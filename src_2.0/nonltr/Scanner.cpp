@@ -365,8 +365,20 @@ unsigned int Scanner::getTotalRegionLength() {
   
 void Scanner::printMasked(string outputFile, Chromosome& oChrom,
 		bool canAppend, bool hardMask) {
+	printMasked(outputFile, oChrom.getHeader(), *(oChrom.getBase()),
+			canAppend, hardMask);
+}
 
-	string baseCopy = *(oChrom.getBase());
+void Scanner::printMasked(string outputFile, const string & header,
+		const string & bases, bool canAppend, bool hardMask) {
+	if (bases.size() != (size_t) chrom->size()) {
+		string msg("The sequence to mask has a different length than the ");
+		msg.append("scanned one: ");
+		msg.append(header);
+		throw InvalidStateException(msg);
+	}
+
+	string baseCopy = bases;
 	int regionCount = regionList->size();
 	for (int j = 0; j < regionCount; j++) {
 		for (int h = regionList->at(j)->getStart();
@@ -383,7 +395,7 @@ void Scanner::printMasked(string outputFile, Chromosome& oChrom,
 		outMask.open(outputFile.c_str(), ios::out);
 	}
 
-	outMask << oChrom.getHeader() << endl;
+	outMask << header << endl;
 	int step = 50;
 	int len = baseCopy.size();
 	// Same 50-column lines as before, built in memory and written at once

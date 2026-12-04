@@ -99,6 +99,22 @@ ChromosomeOneDigit * SeqIndex::loadChromOneDigit(const string & file,
 	return loadRecord<ChromosomeOneDigit>(file, r);
 }
 
+void SeqIndex::loadRaw(const string & file, const SeqRecord & r,
+		string & header, string & bases) {
+	ifstream in(file.c_str());
+	in.seekg(r.offset);
+	getline(in, header);
+	bases.clear();
+	bases.reserve(r.approxLength);
+	string line;
+	while (getline(in, line)) {
+		if (!line.empty() && line[0] == '>') {
+			break;
+		}
+		bases.append(line);
+	}
+}
+
 void SeqIndex::forEach(const vector<SeqRecord> & records,
 		const function<void(const SeqRecord &)> & f) {
 	exception_ptr error = nullptr;

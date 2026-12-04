@@ -54,6 +54,12 @@ public:
 	static Chromosome * loadChrom(const string & file, const SeqRecord & r);
 	static ChromosomeOneDigit * loadChromOneDigit(const string & file,
 			const SeqRecord & r);
+	/**
+	 * Read the header and the bases of one sequence as they are in the file,
+	 * without the upper-casing that Chromosome does (for -ksm).
+	 */
+	static void loadRaw(const string & file, const SeqRecord & r,
+			string & header, string & bases);
 
 	/**
 	 * Run f on every record using Util::CORE_NUM threads. Each record is an

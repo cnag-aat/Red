@@ -59,11 +59,16 @@ const static string FRM_PRM = string("-frm"); // Format of the ouput
 // Cores 
 const static string COR_PRM = string("-cor");
 const static string HRD_PRM = string("-hrd"); // 1: mask repeats with N instead of lower case
+const static string KSM_PRM = string("-ksm"); // 1: keep lower case of the input in the masked output
 
 void drive(map<string, string> * const param) {
 	// -hrd 1: repeats become N in the masked sequences, else lower case
 	const bool hardMask = param->count(HRD_PRM) > 0
 			&& param->at(HRD_PRM) == "1";
+	// -ksm 1: the masked sequences keep the case of the input, so masking
+	// already there (e.g. from RepeatMasker) is kept and Red's is added
+	const bool keepCase = param->count(KSM_PRM) > 0
+			&& param->at(KSM_PRM) == "1";
 
 	// Delete old output files
 	if (param->count(MSK_PRM) > 0) {
@@ -225,11 +230,18 @@ void drive(map<string, string> * const param) {
 			}
 
 			if (param->count(MSK_PRM) > 0) {
-				Chromosome * oChrom = SeqIndex::loadChrom(file, r);
-				scanner->printMasked(SeqIndex::partFile(
-						outFile(MSK_PRM, r.fileIndex, ".msk"), r.ordinal),
-						*oChrom, false, hardMask);
-				delete oChrom;
+				string mskPart = SeqIndex::partFile(
+						outFile(MSK_PRM, r.fileIndex, ".msk"), r.ordinal);
+				if (keepCase) {
+					string header, bases;
+					SeqIndex::loadRaw(file, r, header, bases);
+					scanner->printMasked(mskPart, header, bases, false,
+							hardMask);
+				} else {
+					Chromosome * oChrom = SeqIndex::loadChrom(file, r);
+					scanner->printMasked(mskPart, *oChrom, false, hardMask);
+					delete oChrom;
+				}
 			}
 
 			// Free memory
@@ -293,8 +305,16 @@ void drive(map<string, string> * const param) {
 		if (param->count(MSK_PRM) > 0) {
 			string mskFile = param->at(MSK_PRM);
 			cout << "Printing masked sequence to: " << mskFile << endl;
-			Chromosome oChrom(chromFile);
-			scanner->printMasked(mskFile, oChrom, false, hardMask);
+			if (keepCase) {
+				vector<string> files(1, chromFile);
+				vector<SeqRecord> records = SeqIndex::build(files);
+				string header, bases;
+				SeqIndex::loadRaw(chromFile, records.at(0), header, bases);
+				scanner->printMasked(mskFile, header, bases, false, hardMask);
+			} else {
+				Chromosome oChrom(chromFile);
+				scanner->printMasked(mskFile, oChrom, false, hardMask);
+			}
 		}
 
 		// Free memory
@@ -358,6 +378,12 @@ int main(int argc, char * argv[]) {
 			"\t-hrd 1 to hard-mask (repeats replaced by N), 0 to soft-mask (repeats\n");
 	message.append(
 			"\t\tin lower case, the rest in upper case). The default is 0.\n");
+	message.append(
+			"\t-ksm 1 to keep the lower case of the input in the masked sequences,\n");
+	message.append(
+			"\t\tso that existing soft-masking is kept and Red's is added.\n");
+	message.append(
+			"\t\tThe default (0) writes the sequences in upper case.\n");
 
 	message.append(
 			"\t-frm the format of the output: 1 (chrName:start-end) or 2 (chrName\tstart\tend).\n");
@@ -402,6 +428,7 @@ int main(int argc, char * argv[]) {
 	validParam->insert(map<string, string>::value_type(FRM_PRM, "DUMMY"));
 	validParam->insert(map<string, string>::value_type(COR_PRM, "DUMMY"));
 	validParam->insert(map<string, string>::value_type(HRD_PRM, "DUMMY"));
+	validParam->insert(map<string, string>::value_type(KSM_PRM, "DUMMY"));
 
 	// Make a table of the user provided arguments
 	map<string, string> *param = new map<string, string>();
@@ -433,6 +460,13 @@ int main(int argc, char * argv[]) {
 			string h = param->at(HRD_PRM);
 			if (h != "0" && h != "1") {
 				cerr << "-hrd must be 0 (soft-mask) or 1 (hard-mask)." << endl;
+				return 1;
+			}
+		}
+		if (param->count(KSM_PRM) > 0) {
+			string h = param->at(KSM_PRM);
+			if (h != "0" && h != "1") {
+				cerr << "-ksm must be 0 or 1." << endl;
 				return 1;
 			}
 		}

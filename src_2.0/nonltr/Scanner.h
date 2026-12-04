@@ -67,6 +67,13 @@ public:
 	 * if hardMask, replaced by N.
 	 */
 	void printMasked(string, Chromosome&, bool, bool hardMask = false);
+	/**
+	 * Same with the bases given directly, e.g. with their original case, so
+	 * that masking already in the input is kept. bases must have the length
+	 * of the scanned sequence.
+	 */
+	void printMasked(string, const string & header, const string & bases,
+			bool, bool hardMask = false);
 	void mergeWithOtherRegions(const vector<ILocation *> *);
 	const vector<ILocation*>* getRegionList();
 	unsigned int getTotalRegionLength();
