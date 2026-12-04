@@ -62,7 +62,11 @@ public:
 
 	void printScores(string, bool);
 	void printIndex(string, bool, int);
-	void printMasked(string, Chromosome&, bool);
+	/**
+	 * Write the sequence with the repeats in lower case (soft-masked) or,
+	 * if hardMask, replaced by N.
+	 */
+	void printMasked(string, Chromosome&, bool, bool hardMask = false);
 	void mergeWithOtherRegions(const vector<ILocation *> *);
 	const vector<ILocation*>* getRegionList();
 	unsigned int getTotalRegionLength();

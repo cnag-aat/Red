@@ -67,6 +67,11 @@ public:
 	static void deleteFile(string);
 	static void deleteFilesUnderDirectory(string);
 	static void checkFile(string);
+	/**
+	 * Create a directory and any missing parents, like mkdir -p. Returns
+	 * false if it does not exist afterwards (or is not a directory).
+	 */
+	static bool makeDirectory(const string & path);
 	static void checkDir(string);
 	static bool isOverlapping(int, int, int, int);
 	static bool merge(utility::ILocation*, utility::ILocation*);

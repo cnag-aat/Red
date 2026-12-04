@@ -364,14 +364,14 @@ unsigned int Scanner::getTotalRegionLength() {
 }
   
 void Scanner::printMasked(string outputFile, Chromosome& oChrom,
-		bool canAppend) {
+		bool canAppend, bool hardMask) {
 
 	string baseCopy = *(oChrom.getBase());
 	int regionCount = regionList->size();
 	for (int j = 0; j < regionCount; j++) {
 		for (int h = regionList->at(j)->getStart();
 				h <= regionList->at(j)->getEnd(); h++) {
-			baseCopy[h] = tolower(baseCopy[h]);
+			baseCopy[h] = hardMask ? 'N' : tolower(baseCopy[h]);
 		}
 	}
 

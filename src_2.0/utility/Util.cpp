@@ -420,6 +420,19 @@ void Util::revCompDig(string * s, string * rc) {
 	revCompDig(s->c_str(), 0, s->size() - 1, rc);
 }
 
+bool Util::makeDirectory(const string & path) {
+	struct stat st;
+	for (size_t i = 1; i <= path.size(); i++) {
+		if (i == path.size() || path[i] == '/') {
+			string part = path.substr(0, i);
+			if (stat(part.c_str(), &st) != 0) {
+				mkdir(part.c_str(), 0777);
+			}
+		}
+	}
+	return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 void Util::checkStream(const ostream & out, const string & fileName,
 		const string & stage) {
 	if (!out.good()) {

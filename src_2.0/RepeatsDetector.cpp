@@ -58,8 +58,13 @@ const static string FRM_PRM = string("-frm"); // Format of the ouput
 
 // Cores 
 const static string COR_PRM = string("-cor");
+const static string HRD_PRM = string("-hrd"); // 1: mask repeats with N instead of lower case
 
 void drive(map<string, string> * const param) {
+	// -hrd 1: repeats become N in the masked sequences, else lower case
+	const bool hardMask = param->count(HRD_PRM) > 0
+			&& param->at(HRD_PRM) == "1";
+
 	// Delete old output files
 	if (param->count(MSK_PRM) > 0) {
 		if (param->count(GNM_PRM) > 0) {
@@ -223,7 +228,7 @@ void drive(map<string, string> * const param) {
 				Chromosome * oChrom = SeqIndex::loadChrom(file, r);
 				scanner->printMasked(SeqIndex::partFile(
 						outFile(MSK_PRM, r.fileIndex, ".msk"), r.ordinal),
-						*oChrom, false);
+						*oChrom, false, hardMask);
 				delete oChrom;
 			}
 
@@ -289,7 +294,7 @@ void drive(map<string, string> * const param) {
 			string mskFile = param->at(MSK_PRM);
 			cout << "Printing masked sequence to: " << mskFile << endl;
 			Chromosome oChrom(chromFile);
-			scanner->printMasked(mskFile, oChrom, false);
+			scanner->printMasked(mskFile, oChrom, false, hardMask);
 		}
 
 		// Free memory
@@ -348,6 +353,11 @@ int main(int argc, char * argv[]) {
 	message.append(
 			"\t-msk directory where masked sequences are saved, optional.\n");
 	message.append("\t\tMasked sequences files have the \".msk\" extension.\n");
+	message.append("\t\tOutput directories that do not exist are created.\n");
+	message.append(
+			"\t-hrd 1 to hard-mask (repeats replaced by N), 0 to soft-mask (repeats\n");
+	message.append(
+			"\t\tin lower case, the rest in upper case). The default is 0.\n");
 
 	message.append(
 			"\t-frm the format of the output: 1 (chrName:start-end) or 2 (chrName\tstart\tend).\n");
@@ -391,6 +401,7 @@ int main(int argc, char * argv[]) {
 	validParam->insert(map<string, string>::value_type(MIN_PRM, "DUMMY"));
 	validParam->insert(map<string, string>::value_type(FRM_PRM, "DUMMY"));
 	validParam->insert(map<string, string>::value_type(COR_PRM, "DUMMY"));
+	validParam->insert(map<string, string>::value_type(HRD_PRM, "DUMMY"));
 
 	// Make a table of the user provided arguments
 	map<string, string> *param = new map<string, string>();
@@ -417,6 +428,28 @@ int main(int argc, char * argv[]) {
 			Util::CORE_NUM = corNum;
 		}
 		cout << "Using " << Util::CORE_NUM << " threads." << endl;
+
+		if (param->count(HRD_PRM) > 0) {
+			string h = param->at(HRD_PRM);
+			if (h != "0" && h != "1") {
+				cerr << "-hrd must be 0 (soft-mask) or 1 (hard-mask)." << endl;
+				return 1;
+			}
+		}
+
+		// With -gnm the outputs are directories: create the missing ones now
+		// rather than fail after the k-mer length and GC have been computed.
+		if (param->count(GNM_PRM) > 0) {
+			const string outDirs[] = { SCO_PRM, CND_PRM, MSK_PRM, RPT_PRM };
+			for (const string & flag : outDirs) {
+				if (param->count(flag) > 0
+						&& !Util::makeDirectory(param->at(flag))) {
+					cerr << "Cannot create the output directory ";
+					cerr << param->at(flag) << " (" << flag << ")." << endl;
+					return 1;
+				}
+			}
+		}
 
 		// Check if the user provided the essential arguments
 
